@@ -56,16 +56,124 @@ class Paragraph:
         # Check if translation is aligned with original
         if self.translation is None or self.is_alignment(separator):
             return
-        # Auto-add line spacing to translation text
-        single_saparator = separator[0]
-        lines = self.translation.split(single_saparator)
-        processed_lines = []
-        # Add empty line after non-empty line if next line is also non-empty.
-        for i, line in enumerate(lines):
-            processed_lines.append(line)
-            if (line.strip() and i + 1 < len(lines) and lines[i + 1].strip()):
-                processed_lines.append('')
-        self.translation = single_saparator.join(processed_lines)
+
+        # Get counts
+        pattern = re.compile(separator)
+        original_parts = pattern.split(self.original.strip())
+        translation_parts = pattern.split(self.translation.strip())
+        count_original = len(original_parts)
+        count_translation = len(translation_parts)
+
+        # Strategy 1: Try adding empty lines between paragraphs
+        if count_translation < count_original:
+            single_separator = separator[0]
+            lines = self.translation.split(single_separator)
+            processed_lines = []
+            # Add empty line after non-empty line if next line is also non-empty.
+            for i, line in enumerate(lines):
+                processed_lines.append(line)
+                if (line.strip() and i + 1 < len(lines) and lines[i + 1].strip()):
+                    processed_lines.append('')
+            self.translation = single_separator.join(processed_lines)
+
+            # Check if strategy 1 worked
+            if self.is_alignment(separator):
+                return
+
+        # Strategy 2: Try intelligent split based on sentence patterns
+        if count_translation < count_original:
+            self.translation = self._smart_split_translation(
+                self.translation, separator, count_original, count_translation)
+
+            # Check if strategy 2 worked
+            if self.is_alignment(separator):
+                return
+
+        # Strategy 3: Try merging translation parts based on length similarity
+        if count_translation > count_original:
+            self.translation = self._smart_merge_translation(
+                translation_parts, separator, count_original)
+
+            # Check if strategy 3 worked
+            if self.is_alignment(separator):
+                return
+
+    def _smart_split_translation(self, translation: str, separator: str,
+                                  target_count: int, current_count: int) -> str:
+        """Intelligently split translation to match target count."""
+        # Common sentence ending patterns
+        sentence_endings = [
+            r'([.!?\u3002\uff01\uff1f]+["\'"\'"\u00bb]?\s+)',  # Period, exclamation, question with quotes
+            r'([.!?\u3002\uff01\uff1f]+)',                      # Just punctuation
+            r'(\n)',                                            # Newlines
+        ]
+
+        parts_needed = target_count - current_count
+        if parts_needed <= 0:
+            return translation
+
+        # Try to split at sentence boundaries
+        for pattern in sentence_endings:
+            # Split but keep the delimiters
+            potential_parts = re.split(pattern, translation)
+            # Recombine keeping delimiters with their sentences
+            sentences = []
+            current = ''
+            for i, part in enumerate(potential_parts):
+                current += part
+                if re.match(pattern, part) or i == len(potential_parts) - 1:
+                    if current.strip():
+                        sentences.append(current.strip())
+                    current = ''
+
+            # If we have enough sentences, distribute them into target_count parts
+            if len(sentences) >= target_count:
+                # Distribute sentences evenly across target_count parts
+                parts_per_section = len(sentences) / target_count
+                result_parts = []
+                current_section = []
+                for i, sentence in enumerate(sentences):
+                    current_section.append(sentence)
+                    if len(current_section) >= parts_per_section or i == len(sentences) - 1:
+                        result_parts.append(' '.join(current_section))
+                        current_section = []
+                        if len(result_parts) == target_count - 1:
+                            # Put remaining sentences in last part
+                            if i < len(sentences) - 1:
+                                result_parts.append(' '.join(sentences[i + 1:]))
+                            break
+
+                if len(result_parts) == target_count:
+                    return separator.join(result_parts)
+
+        return translation
+
+    def _smart_merge_translation(self, translation_parts: list, separator: str,
+                                  target_count: int) -> str:
+        """Intelligently merge translation parts to match target count."""
+        if len(translation_parts) <= target_count:
+            return separator.join(translation_parts)
+
+        # Merge consecutive small parts
+        merged_parts = []
+        i = 0
+        while i < len(translation_parts) and len(merged_parts) < target_count:
+            if len(merged_parts) == target_count - 1:
+                # Last part: merge all remaining
+                merged_parts.append(' '.join(translation_parts[i:]))
+                break
+            else:
+                # Determine how many parts to merge
+                remaining_parts = len(translation_parts) - i
+                remaining_slots = target_count - len(merged_parts)
+                parts_per_slot = remaining_parts / remaining_slots
+
+                # Merge based on calculated ratio
+                merge_count = max(1, int(parts_per_slot))
+                merged_parts.append(' '.join(translation_parts[i:i + merge_count]))
+                i += merge_count
+
+        return separator.join(merged_parts)
 
 
 def default_cache_path():

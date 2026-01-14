@@ -718,16 +718,21 @@ class AdvancedTranslation(QDialog):
 
         delete_button = QPushButton(_('Delete'))
         delete_button.setToolTip(delete_button.text() + ' [Del]')
+        fix_alignment_button = QPushButton(_('Fix Alignment'))
+        fix_alignment_button.setToolTip(
+            _('Automatically fix non-aligned translations'))
         batch_translation = QPushButton(
             ' %s (%s)' % (_('Batch Translation'), _('Beta')))
         translate_all = QPushButton('  %s  ' % _('Translate All'))
         translate_selected = QPushButton('  %s  ' % _('Translate Selected'))
 
         delete_button.clicked.connect(self.table.delete_selected_rows)
+        fix_alignment_button.clicked.connect(self.fix_non_aligned_paragraphs)
         translate_all.clicked.connect(self.translate_all_paragraphs)
         translate_selected.clicked.connect(self.translate_selected_paragraph)
 
         action_layout.addWidget(delete_button)
+        action_layout.addWidget(fix_alignment_button)
         action_layout.addStretch(1)
         action_layout.addWidget(batch_translation)
         action_layout.addWidget(translate_all)
@@ -742,11 +747,15 @@ class AdvancedTranslation(QDialog):
 
         delete_button.setDisabled(True)
         translate_selected.setDisabled(True)
+        fix_alignment_button.setDisabled(True)
 
         self.batch_translation.connect(
             lambda: batch_translation.setVisible(
                 self.current_engine == ChatgptTranslate))
         self.batch_translation.emit()
+
+        # Only show Fix Alignment button when merge is enabled
+        fix_alignment_button.setVisible(self.merge_enabled)
 
         def start_batch_translation():
             translator = get_translator(self.current_engine)
@@ -762,6 +771,10 @@ class AdvancedTranslation(QDialog):
             disabled = self.table.selected_count() < 1
             delete_button.setDisabled(disabled)
             translate_selected.setDisabled(disabled)
+            # Enable Fix Alignment button if there are non-aligned paragraphs
+            if self.merge_enabled:
+                fix_alignment_button.setDisabled(
+                    len(self.table.non_aligned_paragraphs()) < 1)
         item_selection_changed()
         self.table.itemSelectionChanged.connect(item_selection_changed)
 
@@ -1241,6 +1254,51 @@ class AdvancedTranslation(QDialog):
         else:
             self.progress_step = self.get_progress_step(len(paragraphs))
             self.trans_worker.translate.emit(paragraphs, True)
+
+    def fix_non_aligned_paragraphs(self):
+        """Fix alignment for all non-aligned paragraphs."""
+        non_aligned = self.table.non_aligned_paragraphs()
+        if len(non_aligned) < 1:
+            self.alert.pop(_('No non-aligned paragraphs found.'), 'info')
+            return
+
+        message = _(
+            'Found {:n} non-aligned paragraph(s). '
+            'Attempt to fix them automatically?')
+        if self.alert.ask(message.format(len(non_aligned))) != 'yes':
+            return
+
+        engine = get_engine_class(self.current_engine.name)
+        separator = engine.separator if engine else '\n\n'
+
+        fixed_count = 0
+        for paragraph in non_aligned:
+            # Apply alignment fix
+            paragraph.do_aligment(separator)
+
+            # Check if it worked
+            if paragraph.is_alignment(separator):
+                fixed_count += 1
+                # Update in cache
+                self.cache.update_paragraph(paragraph)
+                # Update UI
+                self.table.track_row_data(paragraph.row)
+
+        # Show results
+        if fixed_count == len(non_aligned):
+            self.alert.pop(
+                _('Successfully fixed all {:n} non-aligned paragraph(s)!')
+                .format(fixed_count), 'info')
+        elif fixed_count > 0:
+            self.alert.pop(
+                _('Fixed {:n} of {:n} non-aligned paragraph(s). '
+                  '{:n} still require manual adjustment.')
+                .format(fixed_count, len(non_aligned),
+                        len(non_aligned) - fixed_count), 'warning')
+        else:
+            self.alert.pop(
+                _('Could not automatically fix the non-aligned paragraphs. '
+                  'Manual adjustment may be required.'), 'warning')
 
     def install_widget_event(
             self, source, target, action, callback, stop=False):
