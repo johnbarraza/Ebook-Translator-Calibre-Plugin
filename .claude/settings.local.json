@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(calibre-debug:*)",
+      "Bash(python test_alignment_improvements.py:*)",
+      "Bash(python -m py_compile:*)",
+      "Bash(chcp 65001)",
+      "Bash(python test_real_case.py:*)",
+      "Bash(iconv:*)"
+    ]
+  }
+}

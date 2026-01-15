@@ -641,6 +641,7 @@ class ElementHandler:
         self.position = position
 
         self.merge_length = 0
+        self.smart_merge_enabled = False
         self.target_direction = None
 
         self.translation_lang = None
@@ -659,6 +660,9 @@ class ElementHandler:
 
     def get_merge_length(self):
         return self.merge_length
+
+    def set_smart_merge_enabled(self, enabled):
+        self.smart_merge_enabled = enabled
 
     def set_target_direction(self, direction):
         self.target_direction = direction
@@ -760,16 +764,32 @@ class ElementHandlerMerge(ElementHandler):
             code = element.get_raw()
             content = element.get_content()
             content += self.separator
-            if len(txt + content) < self.merge_length:
-                raw += code + self.separator
-                txt += content
-                continue
-            elif txt:
-                md5 = uid('%s%s' % (oid, txt))
-                self.originals.append((oid, md5, raw, txt, False))
-                oid += 1
-            raw = code
-            txt = content
+            current_len = len(txt + content)
+            # Smart merge: extend to paragraph boundary with safety limit
+            if self.smart_merge_enabled:
+                max_length = int(self.merge_length * 1.5)
+                if current_len < max_length:
+                    raw += code + self.separator
+                    txt += content
+                    continue
+                elif txt:
+                    md5 = uid('%s%s' % (oid, txt))
+                    self.originals.append((oid, md5, raw, txt, False))
+                    oid += 1
+                raw = code
+                txt = content
+            else:
+                # Original behavior: cut at merge_length
+                if current_len < self.merge_length:
+                    raw += code + self.separator
+                    txt += content
+                    continue
+                elif txt:
+                    md5 = uid('%s%s' % (oid, txt))
+                    self.originals.append((oid, md5, raw, txt, False))
+                    oid += 1
+                raw = code
+                txt = content
         md5 = uid('%s%s' % (oid, txt))
         if txt:
             self.originals.append((oid, md5, raw, txt, False))
@@ -888,6 +908,7 @@ def get_element_handler(placeholder, separator, direction):
     if config.get('merge_enabled'):
         handler = ElementHandlerMerge(placeholder, separator, position)
         handler.set_merge_length(config.get('merge_length'))
+        handler.set_smart_merge_enabled(config.get('smart_merge_enabled'))
     handler.set_target_direction(direction)
     column_gap = config.get('column_gap') or {}
     gap_type = column_gap.get('_type')

@@ -5,3 +5,15 @@ _site
 *.pyc
 tags
 .documentation
+
+
+
+/configuration.lua
+/apikeys.lua
+lib/*
+untranslated.po
+updated_translated.po
+_*.po
+.DS_Store
+.vscode
+CLAUDE.md

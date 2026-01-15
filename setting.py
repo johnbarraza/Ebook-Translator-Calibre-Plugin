@@ -246,8 +246,12 @@ class TranslationSetting(QDialog):
         merge_enabled = QCheckBox(_('Enable'))
         self.merge_length = QSpinBox()
         self.merge_length.setRange(1, 999999)
+        smart_merge = QCheckBox(_('Smart Merge'))
+        smart_merge.setToolTip(_(
+            'Extend merge blocks to the next paragraph boundary'))
         merge_layout.addWidget(merge_enabled)
         merge_layout.addWidget(self.merge_length)
+        merge_layout.addWidget(smart_merge)
         merge_layout.addWidget(QLabel(_(
             'The number of characters to translate at once.')))
         merge_layout.addStretch(1)
@@ -257,8 +261,13 @@ class TranslationSetting(QDialog):
 
         self.merge_length.setValue(self.config.get('merge_length'))
         merge_enabled.setChecked(self.config.get('merge_enabled'))
+        smart_merge.setChecked(self.config.get('smart_merge_enabled'))
+        smart_merge.setEnabled(self.config.get('merge_enabled'))
         merge_enabled.clicked.connect(
             lambda checked: self.config.update(merge_enabled=checked))
+        merge_enabled.clicked.connect(smart_merge.setEnabled)
+        smart_merge.clicked.connect(
+            lambda checked: self.config.update(smart_merge_enabled=checked))
 
         # Network Proxy
         proxy_group = QGroupBox(_('Network Proxy'))

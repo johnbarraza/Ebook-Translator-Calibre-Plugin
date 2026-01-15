@@ -1,0 +1,3 @@
+[submodule ".extras/assistant.koplugin"]
+	path = .extras/assistant.koplugin
+	url = https://github.com/omer-faruq/assistant.koplugin.git
